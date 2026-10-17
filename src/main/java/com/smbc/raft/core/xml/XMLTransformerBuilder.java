@@ -28,5 +28,8 @@ public class XMLTransformerBuilder {
         return this;
     }
 
-    public XMLTransformer build() { return new XMLTransformer(this); }
+    public XMLTransformer build() {
+        return new XMLTransformer(this);
+    }
+
 }

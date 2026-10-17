@@ -1,11 +1,19 @@
 package com.smbc.raft.core.date;
 
-/**
- * Holds named date profile definitions used by DateManager.
- */
+import java.util.HashMap;
+
 public class DateProfiles {
 
-    public static final String TODAY = "TODAY";
-    public static final String YESTERDAY = "T-1";
-    public static final String MONTH_END = "MONTH_END";
+    private HashMap<String, String> profileType;
+
+    public DateProfiles() {
+        profileType = new HashMap<>();
+        profileType.put("Default", "yyyy-MM-dd");
+        profileType.put("XML", "yyyy-MM-dd");
+        profileType.put("TE", "dd-MMM-yyyy");
+        profileType.put("TE-CAPTURE", "dd/MM/yy");
+        profileType.put("SWIFT", "yyyyMMdd");
+    }
+
+    public String getDateProfile(String profile) { return profileType.get(profile); }
 }

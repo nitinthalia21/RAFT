@@ -5,7 +5,8 @@ package com.smbc.raft.core.helper;
  */
 public class BambooDetector {
 
-    public static boolean isRunningInBamboo() {
-        return System.getenv("bamboo_buildKey") != null;
+    public static boolean isBamboo() {
+        String bambooBuildNumber = System.getenv("bamboo_buildNumber");
+        return bambooBuildNumber != null;
     }
 }

@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
-import static org.junit.Assert.fail;
+import static org.testng.Assert.fail;
 
 public class CompareText {
 

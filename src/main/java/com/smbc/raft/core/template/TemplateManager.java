@@ -1,42 +1,63 @@
 package com.smbc.raft.core.template;
 
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+import com.smbc.raft.core.helper.FileUtils;
+import com.smbc.raft.steps.Hooks;
+import freemarker.cache.TemplateLoader;
+import freemarker.template.Configuration;
+import freemarker.template.DefaultObjectWrapper;
+import freemarker.template.Template;
+import freemarker.template.TemplateException;
 
-/**
- * Generates output text by substituting {@code ${placeholder}} tokens in a template
- * string with values from a supplied map.
- */
+import java.io.*;
+import java.util.HashMap;
+import java.util.Map;
+
 public class TemplateManager {
 
-    private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("\\$\\{([^}]+)}");
-    private static final TemplateManager INSTANCE = new TemplateManager();
+
+    private static TemplateManager templateManager = null;
+    private Configuration cfg;
+    private String templatePath;
+
+    private String fileOutputPath = null;
+    private FileUtils fUtils;
+
+    public void setFileOutputPath(String fileOutputPath) {
+        Hooks.getScenario().log("Saving file : " + fileOutputPath);
+        this.fileOutputPath = fileOutputPath;
+    }
+
+    public void setTemplate(String templatePath) { this.templatePath = templatePath; }
 
     private TemplateManager() {
+        this.fUtils = new FileUtils();
+        this.cfg = new Configuration();
+        this.cfg.setObjectWrapper(new DefaultObjectWrapper());
     }
 
     public static TemplateManager getInstance() {
-        return INSTANCE;
-    }
-
-    /**
-     * Replaces every {@code ${key}} placeholder in {@code template} with {@code values.get(key)}.
-     * A placeholder with no matching value is left untouched.
-     */
-    public String process(Map<String, String> values, String template) {
-        Matcher matcher = PLACEHOLDER_PATTERN.matcher(template);
-        StringBuilder result = new StringBuilder();
-        while (matcher.find()) {
-            String key = matcher.group(1);
-            String replacement = values.getOrDefault(key, matcher.group(0));
-            matcher.appendReplacement(result, Matcher.quoteReplacement(replacement));
+        if (templateManager == null) {
+            templateManager = new TemplateManager();
         }
-        matcher.appendTail(result);
-        return result.toString();
+        return templateManager;
     }
 
-    public void generate(String templateName, Object data, String outputPath) {
-        // TODO: load a named template from resources, process() it, and write to outputPath
+
+    public String process(Map<String, String> values) throws IOException, TemplateException {
+        File templatefile = new File(this.templatePath);
+        cfg.setDirectoryForTemplateLoading(new File(templatefile.getParent()));
+        Template template = cfg.getTemplate(templatefile.getName());
+
+        StringWriter writer = new StringWriter();
+        //Call TestDataManager
+        template.process(values, writer);
+        String content = writer.toString();
+        if (fileOutputPath == null) {
+            return content;
+        } else {
+            fUtils.createFile(fileOutputPath, content);
+            return content;
+        }
+
     }
 }

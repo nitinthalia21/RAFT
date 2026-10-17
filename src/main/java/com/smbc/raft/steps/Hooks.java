@@ -1,35 +1,66 @@
 package com.smbc.raft.steps;
 
-import io.cucumber.java.After;
-import io.cucumber.java.Before;
-import io.cucumber.java.Scenario;
+import com.smbc.raft.core.config.ProfileConfig;
+import com.smbc.raft.core.data.TestDataManager;
+import com.smbc.raft.core.web.WebPage;
+import com.smbc.raft.core.xray.XrayCloudClient;
+import io.cucumber.java.*;
 
-/**
- * Cucumber @Before / @After hooks for scenario setup and teardown.
- * <p>
- * Also exposes the current {@link Scenario} via a thread-local so that non-step-definition
- * classes (e.g. helpers under {@code core}) can attach log output to the running scenario.
- */
+import java.nio.file.Path;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
 public class Hooks {
 
-    private static final ThreadLocal<Scenario> CURRENT_SCENARIO = new ThreadLocal<>();
+    private static Map<Integer, Scenario> scenarios = new ConcurrentHashMap<>();
+
+    public static Scenario getScenario() { return scenarios.get((int) Thread.currentThread().getId()); }
+
+
+    private static void setScenario(Scenario scenario) {
+        int threadID = (int) Thread.currentThread().getId();
+        scenarios.put(threadID, scenario);
+    }
+
+    @BeforeAll
+    public static void setup() {
+        TestDataManager testDataManager = TestDataManager.getInstance();
+        testDataManager.testEnvSetup();
+    }
 
     @Before
     public void beforeScenario(Scenario scenario) {
-        CURRENT_SCENARIO.set(scenario);
-        // TODO: additional setup (browser start, DB connections, etc.)
+        setScenario(scenario);
+        String fullFeaturePath = scenario.getUri().toString();
+        String featurePath = fullFeaturePath.split("features/")[1].replace(".feature", "");
+        TestDataManager testDataManager = TestDataManager.getInstance();
+        testDataManager.testEnvSetup();
+        testDataManager.featureSetup(featurePath);
     }
 
     @After
-    public void afterScenario(Scenario scenario) {
-        // TODO: additional teardown (browser stop, DB disconnects, etc.)
-        CURRENT_SCENARIO.remove();
+    public void afterScenario() {
+        TestDataManager testDataManager = TestDataManager.getInstance();
+        testDataManager.saveTestData();
     }
 
-    /**
-     * @return the Cucumber {@link Scenario} currently executing on this thread.
-     */
-    public static Scenario getScenario() {
-        return CURRENT_SCENARIO.get();
+    @AfterStep("@UI")
+    public void afterUIStep() {
+        WebPage page = new WebPage();
+        byte[] screenShotData = page.getScreenshot();
+        if(screenShotData != null) {
+            getScenario().attach(page.getScreenshot(), "img/png", "screenshot");
+        }
+    }
+
+    @AfterAll
+    public static void publishResultsToXray() {
+        String configuredPath = ProfileConfig.getInstance().getProperty("Cucumber.JsonReportPath");
+        Path reportPath = Path.of(configuredPath != null && !configuredPath.isBlank()
+                ? configuredPath : "target/cucumber-report/cucumber.json");
+        new XrayCloudClient().publish(reportPath);
     }
 }

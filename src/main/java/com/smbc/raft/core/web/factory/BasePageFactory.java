@@ -1,15 +1,27 @@
 package com.smbc.raft.core.web.factory;
 
 import com.smbc.raft.core.web.BasePage;
-import com.smbc.raft.core.web.BrowserInstance;
+import com.microsoft.playwright.Page;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/**
- * Factory responsible for instantiating page objects bound to a browser instance.
- */
-public class BasePageFactory {
+public final class BasePageFactory {
+    private static final Logger LOGGER = LoggerFactory.getLogger(BasePageFactory.class);
 
-    public static <T extends BasePage> T create(Class<T> pageClass, BrowserInstance browser) {
-        // TODO: reflectively instantiate page object with browser
-        throw new UnsupportedOperationException("Not implemented yet");
+    private BasePageFactory() {}
+
+    public static <T extends BasePage> T createInstance(final Page page, final Class<T> clazz) {
+        try {
+            BasePage instance = clazz.getDeclaredConstructor().newInstance();
+
+            instance.setAndConfigurePage(page);
+            instance.initComponents();
+
+            return clazz.cast(instance);
+        } catch (Exception e) {
+            LOGGER.error("BasePageFactory::createInstance", e);
+        }
+
+        throw new NullPointerException("Page class instantiation failed.");
     }
 }

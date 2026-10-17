@@ -3,7 +3,7 @@ package com.smbc.raft.core.data;
 import com.smbc.raft.steps.Hooks;
 import io.cucumber.datatable.DataTable;
 import io.cucumber.datatable.TableDiffException;
-import org.junit.Assert;
+import org.testng.Assert;
 
 import java.util.Collections;
 import java.util.List;

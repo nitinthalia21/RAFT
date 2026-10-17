@@ -1,12 +1,23 @@
 package com.smbc.raft.core.db;
 
-/**
- * Extracts data from a database using a supplied SQL statement.
- */
-public class DatabaseExtractor {
+import com.smbc.raft.core.data.tracker.DataExtractor;
+import com.smbc.raft.steps.Hooks;
+import io.cucumber.datatable.DataTable;
 
-    public Object extract(String sql) {
-        // TODO: run query via DataBaseManager and return results
-        return null;
+import java.io.IOException;
+
+public class DatabaseExtractor implements DataExtractor {
+    public DatabaseExtractor(DataBaseManager dataBaseManager, String query) {
+        this.dataBaseManager = dataBaseManager;
+        this.query = query;
+        Hooks.getScenario().log("***Running SQL Query :\n" + query);
+    }
+
+    private DataBaseManager dataBaseManager;
+    private String query;
+
+    @Override
+    public DataTable getData() throws IOException {
+        return dataBaseManager.queryOutput(query);
     }
 }

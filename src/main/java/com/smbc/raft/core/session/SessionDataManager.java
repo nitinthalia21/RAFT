@@ -1,20 +1,34 @@
 package com.smbc.raft.core.session;
 
 import java.util.HashMap;
-import java.util.Map;
 
-/**
- * Stores data that needs to persist across the entire test session (not just one scenario).
- */
 public class SessionDataManager {
 
-    private static final Map<String, Object> SESSION_DATA = new HashMap<>();
+    private static SessionDataManager SESSION_DATA_MANAGER;
 
-    public static void set(String key, Object value) {
-        SESSION_DATA.put(key, value);
+    private static final ThreadLocal<HashMap<String,Object>> tSessionData = new ThreadLocal<>() {
+        @Override
+        protected HashMap<String,Object> initialValue() {
+            return new HashMap<>();
+        }
+    };
+
+    private SessionDataManager() {
     }
 
-    public static Object get(String key) {
-        return SESSION_DATA.get(key);
+    public static SessionDataManager getInstance(){
+        if(SESSION_DATA_MANAGER == null) {
+            synchronized (SessionDataManager.class) {
+                if(SESSION_DATA_MANAGER == null) {
+                    SESSION_DATA_MANAGER  = new SessionDataManager();
+                }
+            }
+        }
+        return SESSION_DATA_MANAGER;
     }
+
+
+    public synchronized void setSessionData (String key, Object value) { tSessionData.get().put(key, value); }
+
+    public synchronized Object getSessionData (String key) { return tSessionData.get().get(key); }
 }

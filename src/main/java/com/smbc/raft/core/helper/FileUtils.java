@@ -1,90 +1,91 @@
 package com.smbc.raft.core.helper;
 
-import java.io.File;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
-import java.nio.file.Path;
 
-/**
- * Common file system helper operations used across the framework.
- */
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.Collections;
+
 public class FileUtils {
 
-    public static String readFile(Path path) throws IOException {
-        return new String(Files.readAllBytes(path), StandardCharsets.UTF_8);
-    }
-
-    public static boolean exists(Path path) {
-        return Files.exists(path);
-    }
-
-    /**
-     * Writes {@code content} to {@code file}, creating parent directories if required
-     * and overwriting any existing content.
-     */
-    public static void write(File file, String content) {
-        try {
-            File parent = file.getParentFile();
-            if (parent != null && !parent.exists()) {
-                Files.createDirectories(parent.toPath());
-            }
-            Files.write(file.toPath(), content.getBytes(StandardCharsets.UTF_8));
-        } catch (IOException e) {
-            throw new RuntimeException("Unable to write file: " + file.getAbsolutePath(), e);
-        }
-    }
-
-    /**
-     * Deletes {@code file} if it exists; silently no-ops otherwise.
-     */
-    public static void delete(File file) {
-        if (file != null && file.exists() && !file.delete()) {
-            throw new RuntimeException("Unable to delete file: " + file.getAbsolutePath());
-        }
-    }
-
-    /**
-     * Creates {@code path} as a directory, including any missing parent directories.
-     * Called by {@code TestDataManager} — not shown in any screenshot yet, so this is
-     * a placeholder to keep that class compiling.
-     */
     public void createDirectory(String path) {
-        try {
-            Files.createDirectories(Path.of(path));
-        } catch (IOException e) {
-            throw new RuntimeException("Unable to create directory: " + path, e);
+        File theDir = new File(path);
+        if (!theDir.exists()) {
+            theDir.mkdirs();
         }
     }
 
-    /**
-     * Creates the file at {@code path} with {@code content}, creating parent directories
-     * if required. Called by {@code TestDataManager} — not shown in any screenshot yet, so
-     * this is a placeholder to keep that class compiling.
-     */
     public void createFile(String path, String content) {
-        write(new File(path), content);
+        File file = new File(path);
+        String name = file.getName();
+        String dir = file.getParent();
+        createFileWithName(dir, name, content);
     }
 
-    /**
-     * Creates {@code fileName} under directory {@code dirPath} with {@code content}.
-     * Called by {@code TestDataManager} — not shown in any screenshot yet, so this is a
-     * placeholder to keep that class compiling.
-     */
-    public void createFileWithName(String dirPath, String fileName, String content) {
-        createDirectory(dirPath);
-        write(new File(Path.of(dirPath, fileName).toString()), content);
-    }
-
-    /**
-     * Reads the content of the file at {@code path}. Called by {@code TestDataManager} —
-     * not shown in any screenshot yet, so this is a placeholder to keep that class compiling.
-     */
-    public String getFileContent(String path) {
-        try {
-            return readFile(Path.of(path));
-        } catch (IOException e) {
-            throw new RuntimeException("Unable to read file: " + path, e);
+    public void createFileWithName(String path, String name, String content) {
+        if (name.contains("/")) {
+            String[] parts = name.split("/");
+            path = path + "/" + parts[0];
+            name = parts[1]; // In case we have part of file path in name.
+        } else if (name.contains("\\")) {
+            String[] parts = name.split("\\\\");
+            path = path + "/" + parts[0];
+            name = parts[1]; // In case we have part of file path in name
         }
+        File theDir = new File(path);
+        if (!theDir.exists()) {
+            theDir.mkdirs();
+        }
+        Path file = Paths.get(path, name);
+        try {
+            System.out.println("Created file " + file);
+            Files.write(file, Collections.singleton(content), StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    public String getFileContent(String filePath) {
+        Path path = Paths.get(filePath);
+        String content = null;
+        try {
+            content = Files.readString(path);
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        return content;
+    }
+
+
+    /**
+     * Finds the first file in the given directory that was modified within the last specified number of minutes.
+     *
+     * @param dirPath    Directory to search in.
+     * @param minutesOld Time threshold in minutes for file modification.
+     * @return Name of the matching file, or null if none found.
+     */
+    public String findFileWithAge(String dirPath, int minutesOld) {
+
+        Path dir = Paths.get(dirPath);
+        Instant cutoff = Instant.now().minus(minutesOld, ChronoUnit.MINUTES);
+        try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir)) {
+            for (Path entry : stream) {
+                BasicFileAttributes attrs = Files.readAttributes(entry, BasicFileAttributes.class);
+                Instant modifiedTime = attrs.lastModifiedTime().toInstant();
+                if (modifiedTime.isAfter(cutoff) && !(entry.getFileName().toString().equals("TestData.json"))) {
+                    return entry.toString();
+                }
+            }
+        } catch (IOException e) {
+            throw new RuntimeException(e);
+        }
+        return "";
     }
 }

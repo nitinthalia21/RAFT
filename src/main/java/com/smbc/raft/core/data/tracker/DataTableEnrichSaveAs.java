@@ -6,11 +6,7 @@ import io.cucumber.datatable.DataTableTypeRegistry;
 import io.cucumber.datatable.DataTableTypeRegistryTableConverter;
 import org.apache.commons.lang3.StringUtils;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 
 public class DataTableEnrichSaveAs {
     LinkedHashMap<String, String> saveAsVariables = new LinkedHashMap<>();

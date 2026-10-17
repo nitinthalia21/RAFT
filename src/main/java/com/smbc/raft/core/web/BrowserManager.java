@@ -1,29 +1,16 @@
 package com.smbc.raft.core.web;
 
+import com.microsoft.playwright.Browser;
+import com.microsoft.playwright.Playwright;
 import com.smbc.raft.core.web.factory.BrowserFactory;
 
-/**
- * Manages the lifecycle of BrowserInstances for the current test run.
- */
-public class BrowserManager {
+public final class BrowserManager {
 
-    private static final ThreadLocal<BrowserInstance> CURRENT = new ThreadLocal<>();
+    private BrowserManager() {}
 
-    public static BrowserInstance start(BrowserFactory type) {
-        BrowserInstance instance = new BrowserInstance();
-        CURRENT.set(instance);
-        return instance;
-    }
-
-    public static BrowserInstance getCurrent() {
-        return CURRENT.get();
-    }
-
-    public static void stop() {
-        BrowserInstance instance = CURRENT.get();
-        if (instance != null) {
-            instance.quit();
-            CURRENT.remove();
-        }
+    public static Browser getBrowser(final Playwright playwright) {
+        // TODO - Use configuration cache to read this information
+        //return BrowserFactory.valueOf(config().browser().toUpperCase()).createInstance(playwright);
+        return BrowserFactory.valueOf("CHROMIUM".toUpperCase()).createInstance(playwright);
     }
 }

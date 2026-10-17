@@ -10,15 +10,9 @@ import com.smbc.raft.core.session.SessionDataManager;
 import com.smbc.raft.core.data.tracker.DataTableEnrichSaveAs;
 import com.smbc.raft.steps.Hooks;
 
-import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
-import java.util.Locale;
+import java.util.*;
 
-import static org.junit.Assert.fail;
+import static org.testng.Assert.fail;
 
 public class WebTable {
 
@@ -194,22 +188,33 @@ public class WebTable {
                                 rowData.add(headerValue);
                             }
                         }
-                        // TODO: confirm - screenshots don't show where `rowMatched` is declared/set
-                        // between this point and the `if (rowMatched)` check below. Please share
-                        // the missing lines so this branch can be completed accurately.
                     }
+                }
 
-                    if (rowMatched) {
+                if (!(String.join("", rowData).isEmpty())) {
+                    if (columnsToMatch != null) {
+                        boolean rowMatched = true;
+                        for (var column : columnsToMatch.entrySet()) {
+                            for (Map expectedOutputMap : expectedOutputAsMaps) {
+                                if (!expectedOutputMap.get(column.getKey()).equals(rowData.get((column.getValue())))) {
+                                    rowMatched = false;
+                                } else {
+                                    rowMatched = true;
+                                }
+                            }
+                        }
+                        if (rowMatched) {
+                            actualOutput.add(rowData);
+                        }
+                    } else if (includeAllRows && !this.fieldNames.isEmpty()) {
+                        String header = cells.get(0).textContent();
+                        if (this.fieldNames.contains(header)) {
+                            actualOutput.add(rowData);
+                        }
+                    } else {
+                        // Only add if there is some content to add - do not add a blank row
                         actualOutput.add(rowData);
                     }
-                } else if (includeAllRows && !this.fieldNames.isEmpty()) {
-                    String header = cells.get(0).textContent();
-                    if (this.fieldNames.contains(header)) {
-                        actualOutput.add(rowData);
-                    }
-                } else {
-                    // Only add if there is some content to add - do not add a blank row
-                    actualOutput.add(rowData);
                 }
             }
         }
@@ -228,12 +233,11 @@ public class WebTable {
             fetchHeaderSequence(expectedOutput.row(0));
         }
         List<String> rowStrings = expectedOutput.row(rowID);
-        boolean isSaveOutputValues = expectedOutput.values().stream().anyMatch(value -> value.startsWith("Save as..."));
+        boolean isSaveOutputValues = expectedOutput.values().stream().anyMatch(value -> value.startsWith("Save as <"));
         DataTableEnrichSaveAs dataTableEnricher = new DataTableEnrichSaveAs();
         if (isSaveOutputValues) {
             dataTableEnricher.setExpectedOutputList(rowStrings);
         }
-
         page.locator(this.querySelector).scrollIntoViewIfNeeded();
         List<Locator> rows = page.locator(this.querySelector).locator("tr").all();
 
@@ -268,7 +272,7 @@ public class WebTable {
                 }
 
             } else {
-                if (rowData.containsAll(rowStrings)) { // if headers are not present, check if all expected result columns are present
+                if (rowData.containsAll(rowStrings)) { // if headers are not present, check if all expected result columns match in current row
                     if (row.locator(locatorToClick).isVisible()) {
                         row.locator(locatorToClick).click();
                         matchingRowClicked = true;
@@ -278,11 +282,12 @@ public class WebTable {
                     }
                     break;
                 }
+
             }
         }
-
         if (!matchingRowClicked) {
             fail("Could not find matching row for :\n" + expectedOutput);
         }
     }
+
 }
