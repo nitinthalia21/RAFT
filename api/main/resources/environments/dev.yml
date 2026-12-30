@@ -1,0 +1,12 @@
+# — RAFT Framework – Dev Environment ——————————————————————————————
+
+raft:
+  env: dev
+  base-url: http://localhost:8080
+  timeout:
+    connect: 10000
+    read: 60000
+  ssl:
+    relaxed: true
+  logging:
+    enabled: true

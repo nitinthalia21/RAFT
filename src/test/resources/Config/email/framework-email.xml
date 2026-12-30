@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test-only sample of a framework (application) email XML read by FrameworkEmailConfigReader -->
+<frameworkEmail>
+    <emailEnabled>true</emailEnabled>
+    <frameworkName>SFTR</frameworkName>
+    <environment>QA5</environment>
+    <reportJsonPath>target/cucumber.json</reportJsonPath>
+    <reportDirectoryPath>target/Master-thoughtReport</reportDirectoryPath>
+    <distributionList>sftr-qa@example.test</distributionList>
+</frameworkEmail>
