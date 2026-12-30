@@ -7,6 +7,6 @@ import com.smbc.raft.core.template.TemplateManager;
  */
 public class TemplateGenerationStep {
 
-    private final TemplateManager templateManager = new TemplateManager();
+    private final TemplateManager templateManager = TemplateManager.getInstance();
     // TODO: add @Given/@When/@Then step definitions
 }

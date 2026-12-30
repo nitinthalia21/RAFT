@@ -1,6 +1,6 @@
 package com.smbc.raft.core.config;
 
-import com.smbc.raft.steps.Hooks;
+import com.smbc.raft.core.reporting.RaftReport;
 
 import java.nio.file.Path;
 
@@ -10,7 +10,7 @@ public class RunConfig extends BaseConfig {
 
     private RunConfig() {
         Path runConfigFile = Path.of(System.getProperty("user.dir"), "Config\\env", System.getProperty("env") + ".xml");
-        Hooks.getScenario().log("Using environment config : " + runConfigFile);
+        RaftReport.log("Using environment config : " + runConfigFile);
         readConfig(runConfigFile.toString());
     }
 

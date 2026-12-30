@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Test-only sample. Applications put their own copy at src/test/resources/Config/email/email.xml -->
+<email>
+    <smtpHost>smtp.example.test</smtpHost>
+    <smtpPort>25</smtpPort>
+    <fromAddress>raft-automation@example.test</fromAddress>
+    <distributionList>qa-team@example.test, lead@example.test</distributionList>
+    <smtpAuth>false</smtpAuth>
+    <startTls>false</startTls>
+    <connectionTimeoutMillis>15000</connectionTimeoutMillis>
+</email>

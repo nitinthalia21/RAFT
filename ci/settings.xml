@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Maven settings used by Bamboo for raft-core (mvn -s ci/settings.xml ...).
+  Credentials come from Bamboo plan variables, never from this file:
+    nexus.user      -> env bamboo_nexus_user
+    nexus.password  -> env bamboo_nexus_password  (Bamboo masks variables containing "password")
+  Server ids must match <distributionManagement> in pom.xml.
+-->
+<settings xmlns="http://maven.apache.org/SETTINGS/1.2.0"
+          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:schemaLocation="http://maven.apache.org/SETTINGS/1.2.0 https://maven.apache.org/xsd/settings-1.2.0.xsd">
+    <servers>
+        <server>
+            <id>smbc-nexus-releases</id>
+            <username>${env.bamboo_nexus_user}</username>
+            <password>${env.bamboo_nexus_password}</password>
+        </server>
+        <server>
+            <id>smbc-nexus-snapshots</id>
+            <username>${env.bamboo_nexus_user}</username>
+            <password>${env.bamboo_nexus_password}</password>
+        </server>
+    </servers>
+</settings>

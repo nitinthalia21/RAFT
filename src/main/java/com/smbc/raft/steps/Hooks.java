@@ -2,28 +2,18 @@ package com.smbc.raft.steps;
 
 import com.smbc.raft.core.config.ProfileConfig;
 import com.smbc.raft.core.data.TestDataManager;
-import com.smbc.raft.core.web.WebPage;
+import com.smbc.raft.core.reporting.RaftReportPlugin;
+import com.smbc.raft.core.reporting.context.ScenarioContext;
+import com.smbc.raft.core.reporting.screenshot.ScreenshotService;
 import com.smbc.raft.core.xray.XrayCloudClient;
 import io.cucumber.java.*;
 
 import java.nio.file.Path;
-import java.util.Collection;
-import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class Hooks {
 
-    private static Map<Integer, Scenario> scenarios = new ConcurrentHashMap<>();
-
-    public static Scenario getScenario() { return scenarios.get((int) Thread.currentThread().getId()); }
-
-
-    private static void setScenario(Scenario scenario) {
-        int threadID = (int) Thread.currentThread().getId();
-        scenarios.put(threadID, scenario);
-    }
+    /** The scenario running on the current thread; null outside a scenario. */
+    public static Scenario getScenario() { return ScenarioContext.get(); }
 
     @BeforeAll
     public static void setup() {
@@ -31,9 +21,10 @@ public class Hooks {
         testDataManager.testEnvSetup();
     }
 
-    @Before
+    // order 0 runs before any project @Before hook, so they can already use getScenario()
+    @Before(order = 0)
     public void beforeScenario(Scenario scenario) {
-        setScenario(scenario);
+        ScenarioContext.set(scenario);
         String fullFeaturePath = scenario.getUri().toString();
         String featurePath = fullFeaturePath.split("features/")[1].replace(".feature", "");
         TestDataManager testDataManager = TestDataManager.getInstance();
@@ -47,17 +38,30 @@ public class Hooks {
         testDataManager.saveTestData();
     }
 
-    @AfterStep("@UI")
-    public void afterUIStep() {
-        WebPage page = new WebPage();
-        byte[] screenShotData = page.getScreenshot();
-        if(screenShotData != null) {
-            getScenario().attach(page.getScreenshot(), "img/png", "screenshot");
-        }
+    // order 0 runs after every other @After hook, so they can still use getScenario()
+    @After(order = 0)
+    public void clearScenario(Scenario scenario) {
+        ScreenshotService.scenarioFinished(scenario);
+        ScenarioContext.clear();
     }
 
+    /** Screenshots for every scenario with an open browser, no tag needed: see ScreenshotPolicy / ScreenshotPhases under &lt;Reporting&gt;. */
+    @BeforeStep
+    public void beforeStep(Scenario scenario) {
+        ScreenshotService.beforeStep(scenario);
+    }
+
+    @AfterStep
+    public void afterStep(Scenario scenario) {
+        ScreenshotService.afterStep(scenario);
+    }
+
+    /** Fallback for runners without RaftReportPlugin; the plugin publishes once the JSON is complete. */
     @AfterAll
     public static void publishResultsToXray() {
+        if (RaftReportPlugin.isActive()) {
+            return;
+        }
         String configuredPath = ProfileConfig.getInstance().getProperty("Cucumber.JsonReportPath");
         Path reportPath = Path.of(configuredPath != null && !configuredPath.isBlank()
                 ? configuredPath : "target/cucumber-report/cucumber.json");

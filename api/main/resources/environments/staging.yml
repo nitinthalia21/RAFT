@@ -1,0 +1,16 @@
+# — RAFT Framework - Staging Environment ——————————————————————————————
+
+raft:
+  env: staging
+  base-url: https://staging-api.example.com
+  timeout:
+    connect: 5000
+    read: 30000
+  ssl:
+    relaxed: false
+  auth:
+    type: BEARER
+    token: ${STAGING_API_TOKEN}
+  logging:
+    enabled: true
+    mask-sensitive-data: true
