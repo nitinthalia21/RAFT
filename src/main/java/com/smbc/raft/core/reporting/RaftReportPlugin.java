@@ -1,8 +1,5 @@
 package com.smbc.raft.core.reporting;
 
-import com.smbc.raft.core.reporting.config.ReportConfig;
-import com.smbc.raft.core.reporting.writer.ExtentReportWriter;
-import com.smbc.raft.core.reporting.writer.MasterthoughtReportWriter;
 import com.smbc.raft.core.xray.XrayCloudClient;
 import io.cucumber.core.plugin.JsonFormatter;
 import io.cucumber.messages.types.Envelope;

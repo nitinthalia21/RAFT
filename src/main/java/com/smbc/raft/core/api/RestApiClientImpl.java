@@ -4,7 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.smbc.raft.core.api.auth.AuthStrategy;
 import com.smbc.raft.core.api.auth.AuthStrategyFactory;
-import com.smbc.raft.core.reporting.api.RaftApiReportFilter;
+import com.smbc.raft.core.reporting.RaftApiReportFilter;
 import io.restassured.builder.RequestSpecBuilder;
 import io.restassured.config.HttpClientConfig;
 import io.restassured.config.LogConfig;

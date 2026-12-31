@@ -1,4 +1,4 @@
-# RAFT Reporting (Extent + Masterthought)
+# RAFT Reporting (Masterthought + Extent)
 
 One Cucumber plugin, `com.smbc.raft.core.reporting.RaftReportPlugin`, produces every report for
 UI and API scenarios alike. No tags are involved anywhere.
@@ -6,41 +6,29 @@ UI and API scenarios alike. No tags are involved anywhere.
 | Output (default folder `target/cucumber-reports`) | When |
 |---|---|
 | `cucumber.json` (complete, used by Xray) | Always |
-| `ExtentReport.html` | `<Extent><Enabled>` is `true` |
-| `cucumber-html-reports/overview-features.html` (Masterthought) | `<Masterthought><Enabled>` is `true` |
+| `cucumber-html-reports/overview-features.html` (Masterthought) | Always, unless switched off in the runner |
+| `ExtentReport.html` | Unless `<Extent><Enabled>` is `false` |
 | Xray Test Execution | `<Xray><Enabled>` is `true` and Xray credentials are set |
+
+Masterthought is the default report: it needs no configuration, is produced whether or not the
+profile mentions reporting at all, and always shows the same thing - every step with its logs, and
+the screenshot of the step a scenario failed on. Only the Extent report is configurable.
 
 ## Configuration: `<Reporting>` in the profile config
 
-All settings live in `config/profile/<profile>.xml`, one section per report. Only what differs
-from the defaults is needed.
+All settings live in `config/profile/<profile>.xml`. Only what differs from the defaults is needed,
+and a profile with no `<Reporting>` section at all is perfectly valid: both reports are produced.
 
 ```xml
 <Profile>
     <Reporting>
-        <Name>Payments Regression</Name>
-        <OutputDir>target/cucumber-reports</OutputDir>
-
         <Extent>
             <Enabled>true</Enabled>
-            <ScreenshotPolicy>true</ScreenshotPolicy>
-            <ScreenshotPhases>false</ScreenshotPhases>
-            <Theme>STANDARD</Theme>
+            <!-- NEVER | FAILED_SCENARIO | ALWAYS -->
+            <ScreenshotPolicy>FAILED_SCENARIO</ScreenshotPolicy>
+            <!-- PRE | POST | PRE_AND_POST -->
+            <ScreenshotPhases>POST</ScreenshotPhases>
         </Extent>
-
-        <Masterthought>
-            <Enabled>true</Enabled>
-            <ScreenshotPolicy>true</ScreenshotPolicy>
-            <ScreenshotPhases>true</ScreenshotPhases>
-        </Masterthought>
-
-        <Api>
-            <Log>true</Log>
-            <MaxBodyChars>10000</MaxBodyChars>
-            <MaskHeaders>Authorization, X-Api-Key, Cookie, Set-Cookie, Proxy-Authorization</MaskHeaders>
-        </Api>
-
-        <Xray><Enabled>true</Enabled></Xray>
     </Reporting>
 </Profile>
 ```
@@ -50,40 +38,57 @@ from the defaults is needed.
 | `<Name>` | `RAFT Automation Report` | Title of both reports |
 | `<OutputDir>` | `target/cucumber-reports` | |
 | `<Extent><Enabled>` | `true` | `true`, `false` |
-| `<Extent><ScreenshotPolicy>` | `true` | `true` = screenshot of the step where the scenario failed, `false` = none |
-| `<Extent><ScreenshotPhases>` | `true` | `true` = screenshot before and after every step, `false` = none |
+| `<Extent><ScreenshotPolicy>` | `ALWAYS` | `NEVER`, `FAILED_SCENARIO`, `ALWAYS` |
+| `<Extent><ScreenshotPhases>` | `POST` | `PRE`, `POST`, `PRE_AND_POST` |
 | `<Extent><Theme>` | `STANDARD` | `STANDARD`, `DARK` |
 | `<Masterthought><Enabled>` | `true` | `true`, `false` |
-| `<Masterthought><ScreenshotPolicy>` | `true` | `true`, `false` |
-| `<Masterthought><ScreenshotPhases>` | `false` | `true`, `false` |
 | `<Api><Log>` | `true` | Log every API request/response to its step |
 | `<Api><MaxBodyChars>` | `10000` | |
 | `<Api><MaskHeaders>` | `Authorization, X-Api-Key, Cookie, Set-Cookie, Proxy-Authorization` | |
 | `<Xray><Enabled>` | `true` | Still a no-op until Xray credentials are set |
 
 Also available: `<JsonFile>`, `<Extent><File>`, `<Extent><DocumentTitle>`,
-`<Masterthought><BuildNumber>` (see the `ReportConfig` Javadoc). Element names are
-case-sensitive; values are not. An invalid value stops the run before any test starts, naming
-the element, e.g. `Invalid extent.screenshotPhases (profile Reporting.Extent.ScreenshotPhases) 'POST' - expected true or false`.
+`<Masterthought><BuildNumber>` (see the `ReportConfig` Javadoc). The Masterthought report has no
+screenshot settings: it always shows the screenshot of the failed step and nothing else.
 
-With no `<ScreenshotPolicy>`/`<ScreenshotPhases>` set, Extent gets a screenshot around every UI
-step (a superset of the former `@UI` behaviour) and Masterthought only the screenshot of the
-failed step.
+Element names are case-sensitive; **values are not**, so `FAILED_SCENARIO`, `failed_scenario` and
+`Failed Scenario` are the same thing. A **missing** setting is never an error - it simply keeps its
+default. A **wrong** value stops the run before the first scenario, naming the element and what it
+accepts:
 
-**How screenshots work**
+```
+Invalid extent.screenshotPolicy (profile Reporting.Extent.ScreenshotPolicy) 'true'
+    - expected one of [NEVER, FAILED_SCENARIO, ALWAYS]
+```
 
-| `ScreenshotPolicy` | `ScreenshotPhases` | Screenshots in that report |
+What the profile does and does not say:
+
+| `profile.xml` | Masterthought | Extent |
 |---|---|---|
-| `true` | `false` | Only the step where the scenario failed ("capture only if the scenario fails") |
-| `false` | `true` | Before and after every step (the failed step's after-image included) |
-| `true` | `true` | Before and after every step, the failed step included |
-| `false` | `false` | None |
+| no `<Reporting>`, or no `<Extent>` | on, screenshot of the failed step | on, `ALWAYS` + `POST` |
+| `<Extent>` without `<ScreenshotPolicy>`/`<ScreenshotPhases>` | on, screenshot of the failed step | on, `ALWAYS` + `POST` |
+| `<Extent><Enabled>false</Enabled>` | on, screenshot of the failed step | off |
+| a wrong value anywhere | clear error, run stops | clear error, run stops |
 
-- Only the step where the scenario failed counts; steps skipped after it get no screenshots.
-- A screenshot is taken when any *enabled* report asks for it, and each report shows only the
-  ones its own section asks for, so Extent and Masterthought can differ.
-- Scenarios without an open browser page (API, DB, file tests) never get screenshots. A
-  screenshot that cannot be taken is noted on the step; it never fails the test.
+**How screenshots work in the Extent report**
+
+| `ScreenshotPolicy` \ `ScreenshotPhases` | `PRE` | `POST` | `PRE_AND_POST` |
+|---|---|---|---|
+| `NEVER` | none | none | none |
+| `FAILED_SCENARIO` | before the failed step | after the failed step | before and after the failed step |
+| `ALWAYS` | before every step | after every step | before and after every step |
+
+- Only the step where the scenario failed counts as the failure; the steps Cucumber skips after it
+  get no screenshots.
+- A screenshot is taken **once**, when any enabled report shows it, and each report then shows only
+  what its own settings ask for. Two reports never cost two screenshots.
+- `FAILED_SCENARIO` with `PRE` or `PRE_AND_POST` has to take the image before every step and keep it
+  only if that step then fails - the only way to have a picture of what a step saw before it failed.
+  With `POST` (the default) nothing is taken until something fails.
+- Scenarios without an open browser page (API, DB, file tests) never get screenshots. The check is a
+  plain lookup of the current page: it never starts a browser. A scenario that does open a browser is
+  covered from that step on, API steps in it included.
+- A screenshot that cannot be taken is noted on the step; it never fails the test.
 
 ## Using it in an application
 
@@ -130,8 +135,8 @@ with the same path as `<JsonFile>`.
 **Optional: pick the reports in the runner.** `RaftReportPlugin:type=EXTENT` (`EXTENT`,
 `MASTERTHOUGHT`, `BOTH`, `NONE`) replaces both `<Enabled>` elements, e.g. for a runner that
 should always produce only Extent whatever the profile says. Any other element can be overridden
-the same way using its path, e.g. `RaftReportPlugin:type=EXTENT;extent.screenshotPhases=false`
-(options separated by `;`).
+the same way using its path, e.g. `RaftReportPlugin:type=EXTENT;extent.screenshotPolicy=NEVER`
+(options separated by `;`). This is for the runner and CI; applications configure the profile.
 
 ### 3. Profile config
 
@@ -143,16 +148,16 @@ Common setups:
 
 | Need | `<Reporting>` |
 |---|---|
-| Existing behaviour, both reports | nothing |
-| Extent only | `<Masterthought><Enabled>false</Enabled></Masterthought>` |
+| Both reports, screenshot after every step | nothing |
+| Screenshot only when a scenario fails | `<Extent><ScreenshotPolicy>FAILED_SCENARIO</ScreenshotPolicy></Extent>` |
+| What the failing step saw, before and after | `<Extent><ScreenshotPolicy>FAILED_SCENARIO</ScreenshotPolicy><ScreenshotPhases>PRE_AND_POST</ScreenshotPhases></Extent>` |
+| Full visual trail of every step | `<Extent><ScreenshotPhases>PRE_AND_POST</ScreenshotPhases></Extent>` |
+| No screenshots in Extent at all | `<Extent><ScreenshotPolicy>NEVER</ScreenshotPolicy></Extent>` |
 | Masterthought only | `<Extent><Enabled>false</Enabled></Extent>` |
-| Screenshot only if the scenario fails, everywhere | `<Extent><ScreenshotPhases>false</ScreenshotPhases></Extent>` |
-| Full visual trail in Masterthought too | `<Masterthought><ScreenshotPhases>true</ScreenshotPhases></Masterthought>` |
-| No screenshots in Masterthought | `<Masterthought><ScreenshotPolicy>false</ScreenshotPolicy></Masterthought>` |
 
 ### 4. Log from step definitions
 
-No tags, nothing to set up: everything lands under the step that is running.
+No tags, nothing to set up: everything lands under the step that is running, in both reports.
 
 ```java
 public class PaymentSteps {
@@ -180,25 +185,31 @@ keep working.
 
 ### 5. Run
 
-`mvn verify -Denv=QA5` as usual. Reports: `target/cucumber-reports/ExtentReport.html` and
-`target/cucumber-reports/cucumber-html-reports/overview-features.html`.
+`mvn verify -Denv=QA5` as usual. Reports:
+`target/cucumber-reports/cucumber-html-reports/overview-features.html` and
+`target/cucumber-reports/ExtentReport.html`.
 
 ## Parallel execution
 
-Cucumber's parallel execution (`cucumber.execution.parallel.enabled=true`) is supported: the
-current scenario is held per thread and cleared after each scenario, and report state is kept per
-scenario. Running several JVMs (surefire `forkCount > 1`) is not supported yet: they would write
-the same report files.
+Cucumber's parallel execution (`cucumber.execution.parallel.enabled=true`) is supported: the current
+scenario is held per thread, screenshot state per scenario, and report state per test case id, so
+scenarios cannot mix. Several JVMs (surefire `forkCount > 1`) each write to their own folder,
+`target/cucumber-reports-fork2` and so on, so they cannot overwrite each other's reports.
 
 ## Code layout
 
 ```
-com/smbc/raft/core/reporting/
-├── RaftReportPlugin.java           entry point registered in the runner
-├── RaftReport.java                 log / attach API for step code
-├── config/                         ReportConfig, ScreenshotSettings, ReportType
-├── context/                        ScenarioContext (current scenario per thread)
-├── screenshot/                     ScreenshotService, ScreenshotTrigger
-├── api/                            RaftApiReportFilter (REST Assured)
-└── writer/                         ExtentReportWriter, MasterthoughtReportWriter
+com/smbc/raft/core/reporting/          one package, eight classes
+├── RaftReportPlugin.java              entry point registered in the runner
+├── ReportConfig.java                  every setting, resolved and validated once (+ Type)
+├── ScreenshotSettings.java            the screenshot model (+ Policy, Phases, Trigger)
+├── ScreenshotService.java             takes the screenshots the settings ask for
+├── RaftReport.java                    log / attach API for step code, and the current scenario
+├── RaftApiReportFilter.java           REST Assured filter: API request/response per step
+├── ExtentReportWriter.java            builds Extent live from the Cucumber events
+└── MasterthoughtReportWriter.java     builds Masterthought from the finished JSON
 ```
+
+The `ScreenshotPolicy` x `ScreenshotPhases` table is implemented once, in
+`ScreenshotSettings.shows(Trigger)`; the capture logic and both reports read it, so they
+cannot disagree.

@@ -2,9 +2,10 @@ package com.smbc.raft.steps;
 
 import com.smbc.raft.core.config.ProfileConfig;
 import com.smbc.raft.core.data.TestDataManager;
+import com.smbc.raft.core.reporting.RaftReport;
 import com.smbc.raft.core.reporting.RaftReportPlugin;
-import com.smbc.raft.core.reporting.context.ScenarioContext;
-import com.smbc.raft.core.reporting.screenshot.ScreenshotService;
+import com.smbc.raft.core.reporting.ReportConfig;
+import com.smbc.raft.core.reporting.ScreenshotService;
 import com.smbc.raft.core.xray.XrayCloudClient;
 import io.cucumber.java.*;
 
@@ -13,10 +14,13 @@ import java.nio.file.Path;
 public class Hooks {
 
     /** The scenario running on the current thread; null outside a scenario. */
-    public static Scenario getScenario() { return ScenarioContext.get(); }
+    public static Scenario getScenario() { return RaftReport.currentScenario(); }
 
     @BeforeAll
     public static void setup() {
+        // Reads <Reporting>, so a wrong value stops the run before the first scenario even when the
+        // runner does not register RaftReportPlugin. A profile without <Reporting> is fine: defaults.
+        ReportConfig.get();
         TestDataManager testDataManager = TestDataManager.getInstance();
         testDataManager.testEnvSetup();
     }
@@ -24,7 +28,7 @@ public class Hooks {
     // order 0 runs before any project @Before hook, so they can already use getScenario()
     @Before(order = 0)
     public void beforeScenario(Scenario scenario) {
-        ScenarioContext.set(scenario);
+        RaftReport.beginScenario(scenario);
         String fullFeaturePath = scenario.getUri().toString();
         String featurePath = fullFeaturePath.split("features/")[1].replace(".feature", "");
         TestDataManager testDataManager = TestDataManager.getInstance();
@@ -42,7 +46,7 @@ public class Hooks {
     @After(order = 0)
     public void clearScenario(Scenario scenario) {
         ScreenshotService.scenarioFinished(scenario);
-        ScenarioContext.clear();
+        RaftReport.endScenario();
     }
 
     /** Screenshots for every scenario with an open browser, no tag needed: see ScreenshotPolicy / ScreenshotPhases under &lt;Reporting&gt;. */

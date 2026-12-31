@@ -1,16 +1,17 @@
-package com.smbc.raft.core.reporting.config;
+package com.smbc.raft.core.reporting;
 
 import com.smbc.raft.core.config.ProfileConfig;
-
+import com.smbc.raft.core.reporting.ScreenshotSettings.Trigger;
 
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -23,16 +24,14 @@ import java.util.stream.Collectors;
  *     &lt;JsonFile&gt;&lt;/JsonFile&gt;                          default &lt;OutputDir&gt;/cucumber.json, always written (Xray)
  *     &lt;Extent&gt;
  *         &lt;Enabled&gt;true&lt;/Enabled&gt;
- *         &lt;ScreenshotPolicy&gt;true&lt;/ScreenshotPolicy&gt;   true = screenshot of the step where the scenario failed
- *         &lt;ScreenshotPhases&gt;true&lt;/ScreenshotPhases&gt;   true = screenshot before and after every step
+ *         &lt;ScreenshotPolicy&gt;ALWAYS&lt;/ScreenshotPolicy&gt;  NEVER | FAILED_SCENARIO | ALWAYS
+ *         &lt;ScreenshotPhases&gt;POST&lt;/ScreenshotPhases&gt;    PRE | POST | PRE_AND_POST
  *         &lt;Theme&gt;STANDARD&lt;/Theme&gt;                    STANDARD | DARK
  *         &lt;File&gt;ExtentReport.html&lt;/File&gt;             relative to OutputDir
  *         &lt;DocumentTitle&gt;&lt;/DocumentTitle&gt;              default Name
  *     &lt;/Extent&gt;
  *     &lt;Masterthought&gt;
  *         &lt;Enabled&gt;true&lt;/Enabled&gt;
- *         &lt;ScreenshotPolicy&gt;true&lt;/ScreenshotPolicy&gt;
- *         &lt;ScreenshotPhases&gt;false&lt;/ScreenshotPhases&gt;
  *         &lt;BuildNumber&gt;&lt;/BuildNumber&gt;
  *     &lt;/Masterthought&gt;
  *     &lt;Api&gt;
@@ -46,23 +45,43 @@ import java.util.stream.Collectors;
  * The runner class may pick the reports instead, as the plugin argument
  * {@code RaftReportPlugin:type=EXTENT} (EXTENT | MASTERTHOUGHT | BOTH | NONE); when it does, that
  * replaces both {@code <Enabled>} elements. Any element can also be given in the runner under the
- * same path in camel case (e.g. {@code extent.screenshotPhases=false}), which wins over the profile config.
+ * same path in camel case (e.g. {@code extent.screenshotPhases=PRE_AND_POST}), which wins over the profile config.
  * Runner options are {@code name=value} pairs separated by {@code ;}. Anything set nowhere keeps
- * its default. Values are not case-sensitive. An unknown runner option or an invalid value stops
- * the run at start-up, naming the option and its profile element.
+ * its default, so a profile with no {@code <Reporting>} section at all is valid and simply gets
+ * both reports. Values are not case-sensitive. An unknown runner option or an invalid value stops
+ * the run at start-up, naming the option, its profile element and the values it accepts.
  * <p>
- * A screenshot is taken when any enabled report wants it; each report then shows only the ones its
- * own section asks for. The settings are immutable, so they are safe to read from parallel scenarios.
+ * Screenshots are configurable for the Extent report only; the Masterthought report always shows
+ * exactly the screenshot of the step a scenario failed on ({@link ScreenshotSettings#ON_FAILURE}).
+ * A screenshot is taken once when any enabled report wants it ({@link #captures(Trigger)})
+ * and each report then shows only what its own settings ask for. The settings are immutable, so they
+ * are safe to read from parallel scenarios.
  */
 public final class ReportConfig {
+
+    /**
+     * Which HTML reports the runner option {@code type} asks for, in place of the two
+     * {@code <Enabled>} elements. The Cucumber JSON file is always written, so Xray publishing
+     * works with any value, NONE included.
+     */
+    public enum Type {
+        EXTENT, MASTERTHOUGHT, BOTH, NONE;
+
+        boolean extent() {
+            return this == EXTENT || this == BOTH;
+        }
+
+        boolean masterthought() {
+            return this == MASTERTHOUGHT || this == BOTH;
+        }
+    }
 
     /** Every runner option the plugin accepts. */
     public static final List<String> OPTIONS = List.of(
             "type", "name", "outputDir", "jsonFile",
             "extent.enabled", "extent.screenshotPolicy", "extent.screenshotPhases",
             "extent.theme", "extent.file", "extent.documentTitle",
-            "masterthought.enabled", "masterthought.screenshotPolicy", "masterthought.screenshotPhases",
-            "masterthought.buildNumber",
+            "masterthought.enabled", "masterthought.buildNumber",
             "api.log", "api.maxBodyChars", "api.maskHeaders", "xray.enabled");
 
     private static final Set<String> OPTION_KEYS = OPTIONS.stream().map(String::toLowerCase).collect(Collectors.toUnmodifiableSet());
@@ -81,8 +100,10 @@ public final class ReportConfig {
     private final String extentDocumentTitle;
 
     private final boolean masterthoughtEnabled;
-    private final ScreenshotSettings masterthoughtScreenshots;
     private final String masterthoughtBuildNumber;
+
+    /** Every trigger at least one enabled report shows, so a screenshot is taken only once. */
+    private final Set<Trigger> capturedTriggers;
 
     private final boolean apiLogEnabled;
     private final int apiMaxBodyChars;
@@ -175,20 +196,19 @@ public final class ReportConfig {
         Function<String, String> setting = key -> blankToNull(lookup.apply(key));
 
         this.reportName = valueOr(setting.apply("name"), "RAFT Automation Report");
-        this.outputDir = Path.of(valueOr(setting.apply("outputDir"), "target/cucumber-reports"));
+        this.outputDir = perFork(Path.of(valueOr(setting.apply("outputDir"), "target/cucumber-reports")));
         String json = setting.apply("jsonFile");
         this.jsonFile = json != null ? Path.of(json) : outputDir.resolve("cucumber.json");
 
         // The runner's type, when given, replaces both <Enabled> elements
-        String type = setting.apply("type");
-        ReportType reportType = type == null ? null : enumValue(setting, "type", ReportType.class, null);
-        this.extentEnabled = reportType != null ? reportType.extent() : flag(setting, "extent.enabled", true);
-        this.masterthoughtEnabled = reportType != null ? reportType.masterthought() : flag(setting, "masterthought.enabled", true);
+        Type type = enumValue(setting, "type", Type.class, null);
+        this.extentEnabled = type != null ? type.extent() : flag(setting, "extent.enabled", true);
+        this.masterthoughtEnabled = type != null ? type.masterthought() : flag(setting, "masterthought.enabled", true);
 
-        // Extent keeps a screenshot trail of every UI step by default, as with the former @UI tag
+        // Nothing configured: a screenshot after every step, as before the screenshots were configurable
         this.extentScreenshots = new ScreenshotSettings(
-                flag(setting, "extent.screenshotPolicy", true),
-                flag(setting, "extent.screenshotPhases", true));
+                enumValue(setting, "extent.screenshotPolicy", ScreenshotSettings.Policy.class, ScreenshotSettings.DEFAULT.policy()),
+                enumValue(setting, "extent.screenshotPhases", ScreenshotSettings.Phases.class, ScreenshotSettings.DEFAULT.phases()));
         this.extentTheme = valueOr(setting.apply("extent.theme"), "STANDARD").toUpperCase();
         if (!extentTheme.equals("STANDARD") && !extentTheme.equals("DARK")) {
             throw new IllegalArgumentException("Invalid " + describe("extent.theme") + " '" + extentTheme + "' - expected STANDARD or DARK");
@@ -196,10 +216,15 @@ public final class ReportConfig {
         this.extentFile = outputDir.resolve(valueOr(setting.apply("extent.file"), "ExtentReport.html"));
         this.extentDocumentTitle = valueOr(setting.apply("extent.documentTitle"), reportName);
 
-        this.masterthoughtScreenshots = new ScreenshotSettings(
-                flag(setting, "masterthought.screenshotPolicy", true),
-                flag(setting, "masterthought.screenshotPhases", false));
         this.masterthoughtBuildNumber = setting.apply("masterthought.buildNumber");
+
+        EnumSet<Trigger> captured = EnumSet.noneOf(Trigger.class);
+        for (Trigger trigger : Trigger.values()) {
+            if (getExtentScreenshots().shows(trigger) || getMasterthoughtScreenshots().shows(trigger)) {
+                captured.add(trigger);
+            }
+        }
+        this.capturedTriggers = Collections.unmodifiableSet(captured);
 
         this.apiLogEnabled = flag(setting, "api.log", true);
         this.apiMaxBodyChars = intValue(setting, "api.maxBodyChars", 10_000);
@@ -216,13 +241,17 @@ public final class ReportConfig {
     public Path getJsonFile() { return jsonFile; }
 
     public boolean isExtentEnabled() { return extentEnabled; }
-    public ScreenshotSettings getExtentScreenshots() { return extentScreenshots; }
+    /** The screenshots the Extent report shows: its {@code <Extent>} settings, or none when it is disabled. */
+    public ScreenshotSettings getExtentScreenshots() { return extentEnabled ? extentScreenshots : ScreenshotSettings.OFF; }
     public String getExtentTheme() { return extentTheme; }
     public Path getExtentFile() { return extentFile; }
     public String getExtentDocumentTitle() { return extentDocumentTitle; }
 
     public boolean isMasterthoughtEnabled() { return masterthoughtEnabled; }
-    public ScreenshotSettings getMasterthoughtScreenshots() { return masterthoughtScreenshots; }
+    /** Not configurable: Masterthought shows the screenshot of the failed step, or none when it is disabled. */
+    public ScreenshotSettings getMasterthoughtScreenshots() {
+        return masterthoughtEnabled ? ScreenshotSettings.ON_FAILURE : ScreenshotSettings.OFF;
+    }
     public String getMasterthoughtBuildNumber() { return masterthoughtBuildNumber; }
 
     public boolean isApiLogEnabled() { return apiLogEnabled; }
@@ -230,19 +259,32 @@ public final class ReportConfig {
     public boolean isApiHeaderMasked(String headerName) { return apiMaskedHeaders.contains(headerName.toLowerCase()); }
     public boolean isXrayEnabled() { return xrayEnabled; }
 
-    /** Take a screenshot of the step where the scenario failed: an enabled report has ScreenshotPolicy true. */
-    public boolean captureFailedScenario() {
-        return wanted(ScreenshotSettings::failedScenario);
+    /** Whether a screenshot is taken for {@code trigger} at all: true when any enabled report shows it. */
+    public boolean captures(Trigger trigger) {
+        return capturedTriggers.contains(trigger);
     }
 
-    /** Take a screenshot before and after every step: an enabled report has ScreenshotPhases true. */
-    public boolean capturePreAndPost() {
-        return wanted(ScreenshotSettings::preAndPost);
+    /**
+     * Whether a screenshot has to be taken before a step runs. With
+     * {@code FAILED_SCENARIO} + {@code PRE} that image is kept only if the step then fails, which is
+     * the only way to have a picture of what a step saw before it failed.
+     */
+    public boolean capturesBeforeStep() {
+        return captures(Trigger.BEFORE_STEP) || captures(Trigger.BEFORE_FAILED_STEP);
     }
 
-    private boolean wanted(Predicate<ScreenshotSettings> wants) {
-        return (extentEnabled && wants.test(extentScreenshots))
-                || (masterthoughtEnabled && wants.test(masterthoughtScreenshots));
+    /** True when no enabled report wants any screenshot, so the step hooks can return at once. */
+    public boolean capturesNothing() {
+        return capturedTriggers.isEmpty();
+    }
+
+    /**
+     * Keeps parallel JVMs (surefire {@code forkCount > 1}) out of each other's report files; a
+     * single JVM, parallel scenarios included, keeps the configured folder.
+     */
+    private static Path perFork(Path dir) {
+        String fork = blankToNull(System.getProperty("surefire.forkNumber"));
+        return fork == null || fork.equals("1") ? dir : dir.resolveSibling(dir.getFileName() + "-fork" + fork);
     }
 
     private static <E extends Enum<E>> E enumValue(Function<String, String> setting, String key, Class<E> type, E defaultValue) {
@@ -251,7 +293,8 @@ public final class ReportConfig {
             return defaultValue;
         }
         try {
-            return Enum.valueOf(type, value.toUpperCase());
+            // Values are not case-sensitive, and PRE_AND_POST may be written "pre and post" or "pre-and-post"
+            return Enum.valueOf(type, value.trim().toUpperCase().replaceAll("[\\s-]+", "_"));
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Invalid " + describe(key) + " '" + value + "' - expected one of "
                     + Arrays.toString(type.getEnumConstants()), e);

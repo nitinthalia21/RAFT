@@ -1,9 +1,7 @@
-package com.smbc.raft.core.reporting.api;
+package com.smbc.raft.core.reporting;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.smbc.raft.core.reporting.RaftReport;
-import com.smbc.raft.core.reporting.config.ReportConfig;
 import io.restassured.filter.Filter;
 import io.restassured.filter.FilterContext;
 import io.restassured.http.Header;
