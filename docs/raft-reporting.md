@@ -5,10 +5,9 @@ UI and API scenarios alike. No tags are involved anywhere.
 
 | Output (default folder `target/cucumber-reports`) | When |
 |---|---|
-| `cucumber.json` (complete, used by Xray) | Always |
+| `cucumber.json` (the complete record of the run) | Always |
 | `cucumber-html-reports/overview-features.html` (Masterthought) | Always, unless switched off in the runner |
 | `ExtentReport.html` | Unless `<Extent><Enabled>` is `false` |
-| Xray Test Execution | `<Xray><Enabled>` is `true` and Xray credentials are set |
 
 Masterthought is the default report: it needs no configuration, is produced whether or not the
 profile mentions reporting at all, and always shows the same thing - every step with its logs, and
@@ -40,16 +39,14 @@ and a profile with no `<Reporting>` section at all is perfectly valid: both repo
 | `<Extent><Enabled>` | `true` | `true`, `false` |
 | `<Extent><ScreenshotPolicy>` | `ALWAYS` | `NEVER`, `FAILED_SCENARIO`, `ALWAYS` |
 | `<Extent><ScreenshotPhases>` | `POST` | `PRE`, `POST`, `PRE_AND_POST` |
-| `<Extent><Theme>` | `STANDARD` | `STANDARD`, `DARK` |
 | `<Masterthought><Enabled>` | `true` | `true`, `false` |
 | `<Api><Log>` | `true` | Log every API request/response to its step |
-| `<Api><MaxBodyChars>` | `10000` | |
 | `<Api><MaskHeaders>` | `Authorization, X-Api-Key, Cookie, Set-Cookie, Proxy-Authorization` | |
-| `<Xray><Enabled>` | `true` | Still a no-op until Xray credentials are set |
 
-Also available: `<JsonFile>`, `<Extent><File>`, `<Extent><DocumentTitle>`,
-`<Masterthought><BuildNumber>` (see the `ReportConfig` Javadoc). The Masterthought report has no
-screenshot settings: it always shows the screenshot of the failed step and nothing else.
+That is every setting there is. File names are fixed - `<OutputDir>/cucumber.json` and
+`<OutputDir>/ExtentReport.html` - so e-mail attachments and CI artifact globs can rely on them.
+The Masterthought report has no screenshot settings: it always shows the screenshot of the failed
+step and nothing else.
 
 Element names are case-sensitive; **values are not**, so `FAILED_SCENARIO`, `failed_scenario` and
 `Failed Scenario` are the same thing. A **missing** setting is never an error - it simply keeps its
@@ -129,14 +126,15 @@ public class PaymentsRunnerIT {
 }
 ```
 
-`com.smbc.raft.steps` in the glue is what takes the screenshots. Do not also register `json:`
-with the same path as `<JsonFile>`.
+`com.smbc.raft.steps` in the glue is what takes the screenshots. Do not also register
+`json:target/cucumber-reports/cucumber.json`: the plugin already writes that file.
 
 **Optional: pick the reports in the runner.** `RaftReportPlugin:type=EXTENT` (`EXTENT`,
 `MASTERTHOUGHT`, `BOTH`, `NONE`) replaces both `<Enabled>` elements, e.g. for a runner that
 should always produce only Extent whatever the profile says. Any other element can be overridden
 the same way using its path, e.g. `RaftReportPlugin:type=EXTENT;extent.screenshotPolicy=NEVER`
-(options separated by `;`). This is for the runner and CI; applications configure the profile.
+(options separated by `;`). This is for the runner and CI; applications configure the profile. An
+option that is not one of the nine above stops the run and lists the ones that are.
 
 ### 3. Profile config
 
@@ -188,6 +186,39 @@ keep working.
 `mvn verify -Denv=QA5` as usual. Reports:
 `target/cucumber-reports/cucumber-html-reports/overview-features.html` and
 `target/cucumber-reports/ExtentReport.html`.
+
+## Reading the reports
+
+In the Extent report, a scenario is assigned its Gherkin tags **and** its feature name as
+categories, so the Category view lists every scenario, tagged or not - a scenario with no tag at
+all would otherwise be missing from it. Feature entries carry a `Feature-` prefix to keep the two
+kinds apart:
+
+```
+@api   @regression   @smoke   @ui
+Feature-Accounts-screen-and-API-together   Feature-Customer-login
+Feature-Payment-submission                 Feature-Payments-API
+```
+
+It is a grouping index, not a count of scenarios: a scenario appears under each of its tags *and*
+under its feature, so 6 scenarios across 4 tags and 4 features give 8 entries and 12 memberships.
+The execution count is the Dashboard's "scenarios" figure. The Masterthought report splits the two
+instead - a Tags page for tags and a Features page for features - so its Tags page shows fewer
+entries for the same run. That is expected, not a discrepancy.
+
+## Console output
+
+Everything a report shows is published on Cucumber's event bus, so whether it also reaches the
+terminal is decided by the console formatter the runner registers, not by RAFT:
+
+| Formatter in `plugin = {...}` | What the console shows |
+|---|---|
+| `pretty` | every step, the API request/response, each `RaftReport.log(...)` line, and a `Embedding Screenshot - failed step [image/png 10335 bytes]` line per screenshot |
+| `progress` / `summary` | only the progress marks, the failed-scenario list and the totals |
+
+Header masking happens before the text is published, so `Authorization: *****` is masked on the
+console too and a secret cannot leak into a CI log. `RaftReport.log(...)` called outside a scenario
+falls back to SLF4J, so framework-level logging reaches the console whatever the formatter.
 
 ## Parallel execution
 
