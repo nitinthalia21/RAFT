@@ -1,9 +1,7 @@
-package com.smbc.raft.core.reporting.api;
+package com.smbc.raft.core.reporting;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.smbc.raft.core.reporting.RaftReport;
-import com.smbc.raft.core.reporting.config.ReportConfig;
 import io.restassured.filter.Filter;
 import io.restassured.filter.FilterContext;
 import io.restassured.http.Header;
@@ -15,9 +13,10 @@ import org.slf4j.LoggerFactory;
 
 /**
  * REST Assured filter that logs every request and response (each retry attempt included) to the
- * running Cucumber step, so API scenarios get step-level reporting. Headers listed in
- * the api.maskHeaders option are masked; bodies are pretty-printed and truncated to
- * api.maxBodyChars. A reporting problem is logged and never fails the request.
+ * running Cucumber step, so API scenarios get step-level reporting. Headers listed in the
+ * {@code api.maskHeaders} option are masked; bodies are pretty-printed and truncated to
+ * {@link ReportConfig#apiMaxBodyChars()}. A reporting problem is logged and never fails the
+ * request.
  */
 public class RaftApiReportFilter implements Filter {
 
@@ -76,14 +75,14 @@ public class RaftApiReportFilter implements Filter {
         return text.toString();
     }
 
-    private String formatBody(String body) {
+    private static String formatBody(String body) {
         String pretty;
         try {
             pretty = MAPPER.writerWithDefaultPrettyPrinter().writeValueAsString(MAPPER.readTree(body));
         } catch (JsonProcessingException e) {
             pretty = body;
         }
-        int max = config.getApiMaxBodyChars();
+        int max = ReportConfig.apiMaxBodyChars();
         return pretty.length() <= max ? pretty
                 : pretty.substring(0, max) + "\n... (" + (pretty.length() - max) + " more characters)";
     }

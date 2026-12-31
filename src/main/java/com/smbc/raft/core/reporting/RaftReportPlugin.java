@@ -1,9 +1,5 @@
 package com.smbc.raft.core.reporting;
 
-import com.smbc.raft.core.reporting.config.ReportConfig;
-import com.smbc.raft.core.reporting.writer.ExtentReportWriter;
-import com.smbc.raft.core.reporting.writer.MasterthoughtReportWriter;
-import com.smbc.raft.core.xray.XrayCloudClient;
 import io.cucumber.core.plugin.JsonFormatter;
 import io.cucumber.messages.types.Envelope;
 import io.cucumber.plugin.ConcurrentEventListener;
@@ -37,18 +33,15 @@ import java.nio.file.Path;
  * <ul>
  *   <li>the Cucumber JSON report ({@code jsonFile}),</li>
  *   <li>the Extent report, built live from the step events,</li>
- *   <li>the Masterthought report, built from the JSON once the run has finished,</li>
- *   <li>and publishes the JSON to Xray when Xray credentials are configured.</li>
+ *   <li>and the Masterthought report, built from the JSON once the run has finished.</li>
  * </ul>
- * The plugin writes the JSON itself so that the Masterthought report and Xray always read a
- * complete file: Cucumber closes a JSON report only when the run finishes, after every
- * {@code @AfterAll} hook. Settings come from {@link ReportConfig}.
+ * The plugin writes the JSON itself so that the Masterthought report always reads a complete
+ * file: Cucumber closes a JSON report only when the run finishes, after every {@code @AfterAll}
+ * hook. Settings come from {@link ReportConfig}.
  */
 public class RaftReportPlugin implements ConcurrentEventListener {
 
     private static final Logger LOG = LoggerFactory.getLogger(RaftReportPlugin.class);
-
-    private static volatile boolean active;
 
     private final ReportConfig config;
     private final ExtentReportWriter extent;
@@ -69,14 +62,8 @@ public class RaftReportPlugin implements ConcurrentEventListener {
         this.extent = config.isExtentEnabled() ? new ExtentReportWriter(config) : null;
     }
 
-    /** True once the plugin is registered for this run; the legacy Xray hook then stands down. */
-    public static boolean isActive() {
-        return active;
-    }
-
     @Override
     public void setEventPublisher(EventPublisher publisher) {
-        active = true;
         jsonWriter = openJsonWriter(config.getJsonFile());
         if (extent != null) {
             publisher.registerHandlerFor(TestSourceRead.class, extent::onSourceRead);
@@ -102,9 +89,6 @@ public class RaftReportPlugin implements ConcurrentEventListener {
             }
             if (config.isMasterthoughtEnabled()) {
                 runSafely("Masterthought report", () -> MasterthoughtReportWriter.generate(config));
-            }
-            if (config.isXrayEnabled()) {
-                runSafely("Xray publish", () -> new XrayCloudClient().publish(config.getJsonFile()));
             }
         }
     }
@@ -143,12 +127,21 @@ public class RaftReportPlugin implements ConcurrentEventListener {
         return handler[0];
     }
 
-    /** A reporting problem is logged, never thrown, so it cannot fail the test run. */
+    /**
+     * A reporting problem is logged, never thrown, so it cannot fail the test run.
+     * <p>
+     * {@code Throwable}, not {@code RuntimeException}: a clash between report libraries surfaces as
+     * {@code NoClassDefFoundError} or {@code ExceptionInInitializerError}, and a very large suite can
+     * exhaust the heap while the HTML is built - all {@code Error}s. They would otherwise abort the
+     * JVM after every scenario had already passed, turning a green run red for a reason that has
+     * nothing to do with the tests. Writing the reports is the last thing the run does, so there is
+     * nothing left to protect from a half-finished report.
+     */
     private static void runSafely(String task, Runnable action) {
         try {
             action.run();
-        } catch (RuntimeException e) {
-            LOG.error("{} failed", task, e);
+        } catch (Throwable t) {
+            LOG.error("{} failed - the test results themselves are unaffected", task, t);
         }
     }
 }
