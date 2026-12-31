@@ -36,7 +36,7 @@ public class ReportConfigTest {
         assertEquals(ScreenshotSettings.ON_FAILURE, config.getMasterthoughtScreenshots());
         assertEquals(Path.of("target/cucumber-reports/cucumber.json"), config.getJsonFile());
         assertEquals(Path.of("target/cucumber-reports/ExtentReport.html"), config.getExtentFile());
-        assertEquals("RAFT Automation Report", config.getExtentDocumentTitle());
+        assertEquals("RAFT Automation Report", config.getReportName());
         assertTrue(config.isApiLogEnabled());
         assertTrue(config.isApiHeaderMasked("authorization"));
         assertFalse(config.isApiHeaderMasked("Content-Type"));
@@ -66,14 +66,15 @@ public class ReportConfigTest {
                 "Reporting.Name", "Payments Regression",
                 "Reporting.Extent.ScreenshotPolicy", "FAILED_SCENARIO",
                 "Reporting.Extent.ScreenshotPhases", "PRE_AND_POST",
-                "Reporting.Extent.Theme", "dark",
                 "Reporting.Api.MaskHeaders", "X-Secret, X-Other"));
 
         assertEquals(new ScreenshotSettings(Policy.FAILED_SCENARIO, Phases.PRE_AND_POST), config.getExtentScreenshots());
         // Masterthought keeps the screenshot of the failed step whatever Extent is set to
         assertEquals(ScreenshotSettings.ON_FAILURE, config.getMasterthoughtScreenshots());
-        assertEquals("Payments Regression", config.getExtentDocumentTitle());
-        assertEquals("DARK", config.getExtentTheme());
+        assertEquals("Payments Regression", config.getReportName());
+        // File names are fixed, so e-mail attachments and CI globs can rely on them
+        assertEquals(Path.of("target/cucumber-reports/cucumber.json"), config.getJsonFile());
+        assertEquals(Path.of("target/cucumber-reports/ExtentReport.html"), config.getExtentFile());
         assertTrue(config.isApiHeaderMasked("x-secret"));
         assertFalse(config.isApiHeaderMasked("Authorization"));
     }
@@ -199,11 +200,15 @@ public class ReportConfigTest {
                 () -> config(null, Map.of("Reporting.Extent.ScreenshotPhases", "BOTH")));
         assertMessageContains("(profile Reporting.Extent.Enabled) 'yes' - expected true or false",
                 () -> config(null, Map.of("Reporting.Extent.Enabled", "yes")));
-        assertMessageContains("(profile Reporting.Extent.Theme)", () -> config(null, Map.of("Reporting.Extent.Theme", "BLUE")));
+        // Options dropped as not worth configuring are rejected, rather than silently ignored
+        assertMessageContains("Unknown RaftReportPlugin option 'extent.theme'", () -> config("extent.theme=DARK", NO_PROFILE));
+        assertMessageContains("Unknown RaftReportPlugin option 'api.maxBodyChars'", () -> config("api.maxBodyChars=50", NO_PROFILE));
         assertMessageContains("runner option type", () -> config("type=EXTENTE", NO_PROFILE));
         // Masterthought screenshots are not configurable
         assertMessageContains("Unknown RaftReportPlugin option 'masterthought.screenshotPolicy'",
                 () -> config("masterthought.screenshotPolicy=NEVER", NO_PROFILE));
+        assertMessageContains("Unknown RaftReportPlugin option 'masterthought.buildNumber'",
+                () -> config("masterthought.buildNumber=42", NO_PROFILE));
         assertMessageContains("Unknown RaftReportPlugin option 'reportType'", () -> config("reportType=EXTENT", NO_PROFILE));
         assertMessageContains("expected name=value", () -> config("EXTENT", NO_PROFILE));
     }

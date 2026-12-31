@@ -20,26 +20,19 @@ import java.util.stream.Collectors;
  * <pre>
  * &lt;Reporting&gt;
  *     &lt;Name&gt;RAFT Automation Report&lt;/Name&gt;
- *     &lt;OutputDir&gt;target/cucumber-reports&lt;/OutputDir&gt;
- *     &lt;JsonFile&gt;&lt;/JsonFile&gt;                          default &lt;OutputDir&gt;/cucumber.json, always written (Xray)
+ *     &lt;OutputDir&gt;target/cucumber-reports&lt;/OutputDir&gt;    holds cucumber.json, ExtentReport.html and the Masterthought pages
  *     &lt;Extent&gt;
  *         &lt;Enabled&gt;true&lt;/Enabled&gt;
  *         &lt;ScreenshotPolicy&gt;ALWAYS&lt;/ScreenshotPolicy&gt;  NEVER | FAILED_SCENARIO | ALWAYS
  *         &lt;ScreenshotPhases&gt;POST&lt;/ScreenshotPhases&gt;    PRE | POST | PRE_AND_POST
- *         &lt;Theme&gt;STANDARD&lt;/Theme&gt;                    STANDARD | DARK
- *         &lt;File&gt;ExtentReport.html&lt;/File&gt;             relative to OutputDir
- *         &lt;DocumentTitle&gt;&lt;/DocumentTitle&gt;              default Name
  *     &lt;/Extent&gt;
  *     &lt;Masterthought&gt;
  *         &lt;Enabled&gt;true&lt;/Enabled&gt;
- *         &lt;BuildNumber&gt;&lt;/BuildNumber&gt;
  *     &lt;/Masterthought&gt;
  *     &lt;Api&gt;
  *         &lt;Log&gt;true&lt;/Log&gt;                            log every API request/response to its step
- *         &lt;MaxBodyChars&gt;10000&lt;/MaxBodyChars&gt;
  *         &lt;MaskHeaders&gt;Authorization, X-Api-Key, Cookie, Set-Cookie, Proxy-Authorization&lt;/MaskHeaders&gt;
  *     &lt;/Api&gt;
- *     &lt;Xray&gt;&lt;Enabled&gt;true&lt;/Enabled&gt;&lt;/Xray&gt;           still a no-op until Xray credentials are set
  * &lt;/Reporting&gt;
  * </pre>
  * The runner class may pick the reports instead, as the plugin argument
@@ -61,8 +54,8 @@ public final class ReportConfig {
 
     /**
      * Which HTML reports the runner option {@code type} asks for, in place of the two
-     * {@code <Enabled>} elements. The Cucumber JSON file is always written, so Xray publishing
-     * works with any value, NONE included.
+     * {@code <Enabled>} elements. The Cucumber JSON file is always written, whatever the value,
+     * NONE included.
      */
     public enum Type {
         EXTENT, MASTERTHOUGHT, BOTH, NONE;
@@ -78,14 +71,19 @@ public final class ReportConfig {
 
     /** Every runner option the plugin accepts. */
     public static final List<String> OPTIONS = List.of(
-            "type", "name", "outputDir", "jsonFile",
+            "type", "name", "outputDir",
             "extent.enabled", "extent.screenshotPolicy", "extent.screenshotPhases",
-            "extent.theme", "extent.file", "extent.documentTitle",
-            "masterthought.enabled", "masterthought.buildNumber",
-            "api.log", "api.maxBodyChars", "api.maskHeaders", "xray.enabled");
+            "masterthought.enabled",
+            "api.log", "api.maskHeaders");
 
     private static final Set<String> OPTION_KEYS = OPTIONS.stream().map(String::toLowerCase).collect(Collectors.toUnmodifiableSet());
     private static final String DEFAULT_MASKED_HEADERS = "Authorization,X-Api-Key,Cookie,Set-Cookie,Proxy-Authorization";
+
+    /** Fixed names, so e-mail attachments and CI artifact globs can rely on them. */
+    private static final String JSON_FILE = "cucumber.json";
+    private static final String EXTENT_FILE = "ExtentReport.html";
+    /** Cap on a logged request or response body, so one large payload cannot bloat the report. */
+    private static final int MAX_BODY_CHARS = 10_000;
 
     private static volatile ReportConfig current;
 
@@ -95,20 +93,15 @@ public final class ReportConfig {
 
     private final boolean extentEnabled;
     private final ScreenshotSettings extentScreenshots;
-    private final String extentTheme;
     private final Path extentFile;
-    private final String extentDocumentTitle;
 
     private final boolean masterthoughtEnabled;
-    private final String masterthoughtBuildNumber;
 
     /** Every trigger at least one enabled report shows, so a screenshot is taken only once. */
     private final Set<Trigger> capturedTriggers;
 
     private final boolean apiLogEnabled;
-    private final int apiMaxBodyChars;
     private final Set<String> apiMaskedHeaders;
-    private final boolean xrayEnabled;
 
     /**
      * The settings of the running suite: those RaftReportPlugin was registered with, or the
@@ -197,8 +190,7 @@ public final class ReportConfig {
 
         this.reportName = valueOr(setting.apply("name"), "RAFT Automation Report");
         this.outputDir = perFork(Path.of(valueOr(setting.apply("outputDir"), "target/cucumber-reports")));
-        String json = setting.apply("jsonFile");
-        this.jsonFile = json != null ? Path.of(json) : outputDir.resolve("cucumber.json");
+        this.jsonFile = outputDir.resolve(JSON_FILE);
 
         // The runner's type, when given, replaces both <Enabled> elements
         Type type = enumValue(setting, "type", Type.class, null);
@@ -209,14 +201,7 @@ public final class ReportConfig {
         this.extentScreenshots = new ScreenshotSettings(
                 enumValue(setting, "extent.screenshotPolicy", ScreenshotSettings.Policy.class, ScreenshotSettings.DEFAULT.policy()),
                 enumValue(setting, "extent.screenshotPhases", ScreenshotSettings.Phases.class, ScreenshotSettings.DEFAULT.phases()));
-        this.extentTheme = valueOr(setting.apply("extent.theme"), "STANDARD").toUpperCase();
-        if (!extentTheme.equals("STANDARD") && !extentTheme.equals("DARK")) {
-            throw new IllegalArgumentException("Invalid " + describe("extent.theme") + " '" + extentTheme + "' - expected STANDARD or DARK");
-        }
-        this.extentFile = outputDir.resolve(valueOr(setting.apply("extent.file"), "ExtentReport.html"));
-        this.extentDocumentTitle = valueOr(setting.apply("extent.documentTitle"), reportName);
-
-        this.masterthoughtBuildNumber = setting.apply("masterthought.buildNumber");
+        this.extentFile = outputDir.resolve(EXTENT_FILE);
 
         EnumSet<Trigger> captured = EnumSet.noneOf(Trigger.class);
         for (Trigger trigger : Trigger.values()) {
@@ -227,37 +212,34 @@ public final class ReportConfig {
         this.capturedTriggers = Collections.unmodifiableSet(captured);
 
         this.apiLogEnabled = flag(setting, "api.log", true);
-        this.apiMaxBodyChars = intValue(setting, "api.maxBodyChars", 10_000);
         this.apiMaskedHeaders = Arrays.stream(valueOr(setting.apply("api.maskHeaders"), DEFAULT_MASKED_HEADERS).split("[|,]"))
                 .map(String::trim)
                 .filter(name -> !name.isEmpty())
                 .map(String::toLowerCase)
                 .collect(Collectors.toUnmodifiableSet());
-        this.xrayEnabled = flag(setting, "xray.enabled", true);
     }
 
     public String getReportName() { return reportName; }
     public Path getOutputDir() { return outputDir; }
+    /** Always {@code <OutputDir>/cucumber.json}; written for every run, NONE included. */
     public Path getJsonFile() { return jsonFile; }
 
     public boolean isExtentEnabled() { return extentEnabled; }
     /** The screenshots the Extent report shows: its {@code <Extent>} settings, or none when it is disabled. */
     public ScreenshotSettings getExtentScreenshots() { return extentEnabled ? extentScreenshots : ScreenshotSettings.OFF; }
-    public String getExtentTheme() { return extentTheme; }
+    /** Always {@code <OutputDir>/ExtentReport.html}. */
     public Path getExtentFile() { return extentFile; }
-    public String getExtentDocumentTitle() { return extentDocumentTitle; }
 
     public boolean isMasterthoughtEnabled() { return masterthoughtEnabled; }
     /** Not configurable: Masterthought shows the screenshot of the failed step, or none when it is disabled. */
     public ScreenshotSettings getMasterthoughtScreenshots() {
         return masterthoughtEnabled ? ScreenshotSettings.ON_FAILURE : ScreenshotSettings.OFF;
     }
-    public String getMasterthoughtBuildNumber() { return masterthoughtBuildNumber; }
 
     public boolean isApiLogEnabled() { return apiLogEnabled; }
-    public int getApiMaxBodyChars() { return apiMaxBodyChars; }
+    /** How much of a request or response body is logged, beyond which it is truncated. */
+    public static int apiMaxBodyChars() { return MAX_BODY_CHARS; }
     public boolean isApiHeaderMasked(String headerName) { return apiMaskedHeaders.contains(headerName.toLowerCase()); }
-    public boolean isXrayEnabled() { return xrayEnabled; }
 
     /** Whether a screenshot is taken for {@code trigger} at all: true when any enabled report shows it. */
     public boolean captures(Trigger trigger) {
@@ -298,18 +280,6 @@ public final class ReportConfig {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("Invalid " + describe(key) + " '" + value + "' - expected one of "
                     + Arrays.toString(type.getEnumConstants()), e);
-        }
-    }
-
-    private static int intValue(Function<String, String> setting, String key, int defaultValue) {
-        String value = setting.apply(key);
-        if (value == null) {
-            return defaultValue;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException e) {
-            throw new IllegalArgumentException("Invalid " + describe(key) + " '" + value + "' - expected a whole number", e);
         }
     }
 

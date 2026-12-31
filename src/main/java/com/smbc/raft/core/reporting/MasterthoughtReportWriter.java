@@ -22,8 +22,7 @@ import java.util.List;
  * report, produced for UI and API scenarios alike whether or not the profile mentions reporting at
  * all. Step logs appear as step output, attachments as step embeddings, and of the screenshots only
  * the one of the step a scenario failed on. It is not configurable; any other screenshot the run
- * took for Extent is removed from a copy of the JSON, so the original file (used by Xray) keeps
- * everything.
+ * took for Extent is removed from a copy of the JSON, so the original file keeps everything.
  */
 public final class MasterthoughtReportWriter {
 
@@ -46,9 +45,6 @@ public final class MasterthoughtReportWriter {
                 ? filteredCopy(json, config.getOutputDir().resolve("masterthought"), screenshots) : json;
 
         Configuration configuration = new Configuration(config.getOutputDir().toFile(), config.getReportName());
-        if (config.getMasterthoughtBuildNumber() != null) {
-            configuration.setBuildNumber(config.getMasterthoughtBuildNumber());
-        }
         addClassification(configuration, "Environment", System.getProperty("env"));
         addClassification(configuration, "Profile", System.getProperty("profile"));
         addClassification(configuration, "OS", System.getProperty("os.name"));

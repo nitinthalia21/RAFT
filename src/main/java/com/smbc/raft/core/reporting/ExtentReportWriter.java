@@ -68,13 +68,14 @@ public class ExtentReportWriter {
 
         ExtentSparkReporter spark = new ExtentSparkReporter(reportFile.toString());
         spark.config().setReportName(config.getReportName());
-        spark.config().setDocumentTitle(config.getExtentDocumentTitle());
-        spark.config().setTheme(Theme.valueOf(config.getExtentTheme()));
+        spark.config().setDocumentTitle(config.getReportName());
+        spark.config().setTheme(Theme.STANDARD);
         // Spark repeats a test's tags on every one of its nodes; a scenario's tags belong to the
         // scenario, so they are shown once, in its header, and still drive the Tags view.
         spark.config().setCss(".node-attr { display: none; }");
         extent.attachReporter(spark);
 
+        putSystemInfo("Category view", "Gherkin tags + feature names - a grouping index, not a test count");
         putSystemInfo("Environment", System.getProperty("env"));
         putSystemInfo("Profile", System.getProperty("profile"));
         putSystemInfo("OS", System.getProperty("os.name"));
@@ -91,11 +92,14 @@ public class ExtentReportWriter {
         String featureName = featureNames.getOrDefault(testCase.getUri(), fileName(testCase.getUri()));
         ExtentTest test = extent.createTest(testCase.getName(),
                 escape("Feature: " + featureName + " (" + fileName(testCase.getUri()) + ":" + testCase.getLocation().getLine() + ")"));
-        // The scenario's tags plus its feature, so the Tags view lists every scenario, tagged or
-        // not. Spark keeps categories in a space-separated attribute and drops the spaces inside a
-        // name, so a feature's spaces become hyphens instead of vanishing ("Customer-login").
+        // The scenario's tags plus its feature, so the Category view lists every scenario, tagged
+        // or not; a scenario with no tag at all would otherwise be missing from it. The "Feature-"
+        // prefix keeps the two kinds of entry apart, so the view reads as the grouping index it is
+        // rather than as a count of scenarios. Spark keeps categories in a space-separated
+        // attribute and drops the spaces inside a name, so the feature's spaces become hyphens
+        // instead of vanishing ("Feature-Customer-login").
         List<String> categories = new ArrayList<>(testCase.getTags());
-        categories.add(featureName.trim().replaceAll("\\s+", "-"));
+        categories.add("Feature-" + featureName.trim().replaceAll("\\s+", "-"));
         test.assignCategory(categories.toArray(new String[0]));
         scenarios.put(testCase.getId(), new ScenarioNodes(test));
     }

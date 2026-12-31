@@ -1,15 +1,10 @@
 package com.smbc.raft.steps;
 
-import com.smbc.raft.core.config.ProfileConfig;
 import com.smbc.raft.core.data.TestDataManager;
 import com.smbc.raft.core.reporting.RaftReport;
-import com.smbc.raft.core.reporting.RaftReportPlugin;
 import com.smbc.raft.core.reporting.ReportConfig;
 import com.smbc.raft.core.reporting.ScreenshotService;
-import com.smbc.raft.core.xray.XrayCloudClient;
 import io.cucumber.java.*;
-
-import java.nio.file.Path;
 
 public class Hooks {
 
@@ -58,17 +53,5 @@ public class Hooks {
     @AfterStep
     public void afterStep(Scenario scenario) {
         ScreenshotService.afterStep(scenario);
-    }
-
-    /** Fallback for runners without RaftReportPlugin; the plugin publishes once the JSON is complete. */
-    @AfterAll
-    public static void publishResultsToXray() {
-        if (RaftReportPlugin.isActive()) {
-            return;
-        }
-        String configuredPath = ProfileConfig.getInstance().getProperty("Cucumber.JsonReportPath");
-        Path reportPath = Path.of(configuredPath != null && !configuredPath.isBlank()
-                ? configuredPath : "target/cucumber-report/cucumber.json");
-        new XrayCloudClient().publish(reportPath);
     }
 }
